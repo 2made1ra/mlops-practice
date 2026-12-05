@@ -71,6 +71,46 @@ services:
       retries: 24
       start_period: 20s
 
+  triton:
+    image: nvcr.io/nvidia/tritonserver:24.08-py3
+    profiles: ["serving"]
+    command: ["tritonserver", "--model-repository=/models", "--exit-on-error=true"]
+    volumes:
+      - ./model_repository:/models:ro
+    ports:
+      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:8001:8001"
+      - "127.0.0.1:8002:8002"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/v2/health/ready"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+
+  api:
+    build:
+      context: .
+      target: serving
+    profiles: ["serving"]
+    depends_on:
+      triton:
+        condition: service_healthy
+    environment:
+      TRITON_URL: http://triton:8000
+      STATS_PATH: /app/metadata/stats.json
+      SERVING_CONFIG: /app/configs/serving.json
+    volumes:
+      - ./data/processed/serving:/app/metadata:ro
+      - ${SERVING_CONFIG:-./configs/serving.json}:/app/configs/serving.json:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:8080/health', timeout=3).read()"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
   train:
     build:
       context: .

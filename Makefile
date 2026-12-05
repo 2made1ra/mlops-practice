@@ -90,6 +90,36 @@ data:
 	$(UV) run --locked python -m mlops_practice.publish --version $(VERSION)
 
 
+SERVING_CONFIG ?= ./configs/serving.json
+VERIFY_ARGS ?=
+LOAD_ARGS ?=
+
+## Export the selected S3 checkpoint and validate its ONNX graph on CPU
+.PHONY: export
+export:
+	$(UV) run --locked python -m mlops_practice.export --config "$(SERVING_CONFIG)"
+
+## Start Triton and the image API, reloading the current export
+.PHONY: serve-up
+serve-up: s3-up
+	@test -f data/processed/serving/stats.json || { echo "Run make export first"; exit 1; }
+	SERVING_CONFIG="$(SERVING_CONFIG)" docker compose up -d --build --force-recreate --wait triton api
+
+## Compare the deployed version with the HW3 test metrics
+.PHONY: verify
+verify:
+	$(UV) run --locked python -m mlops_practice.verify --config "$(SERVING_CONFIG)" $(VERIFY_ARGS)
+
+## Measure end-to-end latency and throughput using real test images
+.PHONY: load-test
+load-test:
+	$(UV) run --locked python -m mlops_practice.load_test --config "$(SERVING_CONFIG)" $(LOAD_ARGS)
+
+## Stop the serving stack and experiment infrastructure, preserving stored artifacts
+.PHONY: serve-down
+serve-down:
+	docker compose --profile serving stop
+
 ## Delete all compiled Python files and tool caches
 .PHONY: clean
 clean:

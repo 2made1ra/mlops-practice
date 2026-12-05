@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import closing
+import hashlib
 import mimetypes
 import os
 from pathlib import Path
@@ -42,6 +44,18 @@ def make_client() -> S3Client:
             response_checksum_validation="when_required",
         ),
     )
+
+
+def read_object(client: S3Client, bucket: str, key: str) -> bytes:
+    with closing(client.get_object(Bucket=bucket, Key=key)["Body"]) as stream:
+        return stream.read()
+
+
+def checked_object(client: S3Client, bucket: str, key: str, digest: str) -> bytes:
+    data = read_object(client, bucket, key)
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError(f"Checksum mismatch for s3://{bucket}/{key}")
+    return data
 
 
 def object_exists(client: S3Client, bucket: str, key: str) -> bool:

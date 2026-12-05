@@ -4,6 +4,7 @@
 !/data/**/.gitkeep
 /models/**
 !/models/.gitkeep
+/model_repository/
 *.pkl
 *.joblib
 *.pt

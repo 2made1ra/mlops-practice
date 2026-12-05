@@ -34,6 +34,19 @@ dev = [
     "ruff==0.17.2",
     "types-tqdm>=4.70.0.20261102",
 ]
+export = [
+    "onnx>=1.23.2",
+    "onnxruntime>=1.32.0",
+    "onnxscript>=0.7.2",
+]
+serving = [
+    "fastapi>=0.165.0",
+    "httpx>=0.29.0",
+    "numpy>=2.5.4",
+    "pillow>=13.0.0",
+    "python-multipart>=0.0.34",
+    "uvicorn>=0.54.0",
+]
 
 
 [tool.ruff]
@@ -77,6 +90,9 @@ ignore_missing_imports = true
 [[tool.mypy.overrides]]
 module = ["mlops_practice", "mlops_practice.*"]
 ignore_missing_imports = false
+
+[tool.uv]
+default-groups = ["dev", "export", "serving"]
 
 [[tool.uv.index]]
 name = "pytorch-cpu"
