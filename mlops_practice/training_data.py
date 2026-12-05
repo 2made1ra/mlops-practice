@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
 from dataclasses import dataclass
 import fcntl
 import hashlib
@@ -24,7 +23,7 @@ from torch.utils.data import Dataset
 
 from mlops_practice.convert import ImageRecord
 from mlops_practice.publish import SPLITS, Manifest
-from mlops_practice.s3 import make_client
+from mlops_practice.s3 import checked_object, make_client, read_object
 from mlops_practice.split import load_annotations
 from mlops_practice.stats import Stats
 
@@ -59,18 +58,6 @@ class DatasetSplits:
     class_names: list[str]
 
 
-def _read_object(client: S3Client, bucket: str, key: str) -> bytes:
-    with closing(client.get_object(Bucket=bucket, Key=key)["Body"]) as stream:
-        return stream.read()
-
-
-def _checked_object(client: S3Client, bucket: str, key: str, digest: str) -> bytes:
-    data = _read_object(client, bucket, key)
-    if hashlib.sha256(data).hexdigest() != digest:
-        raise ValueError(f"Checksum mismatch for s3://{bucket}/{key}")
-    return data
-
-
 def _download_split(
     client: S3Client, bucket: str, prefix: str, directory: Path, split: str, expected_size: int
 ) -> None:
@@ -83,7 +70,7 @@ def _download_split(
 
     def download(item: tuple[int, ImageRecord]) -> None:
         index, record = item
-        raw = _checked_object(client, bucket, f"{prefix}/{record['file_name']}", record["sha256"])
+        raw = checked_object(client, bucket, f"{prefix}/{record['file_name']}", record["sha256"])
         with Image.open(BytesIO(raw)) as image:
             images[index] = np.asarray(image.convert("RGB")).transpose(2, 0, 1)
 
@@ -103,13 +90,13 @@ def _cache_version(client: S3Client, bucket: str, prefix: str) -> Path:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if root.is_dir():
             return root
-        manifest: Manifest = json.loads(_read_object(client, bucket, f"{prefix}/manifest.json"))
+        manifest: Manifest = json.loads(read_object(client, bucket, f"{prefix}/manifest.json"))
         entries = {entry["path"]: entry for entry in manifest["files"]}
         with TemporaryDirectory(dir=cache) as temp:
             stage = Path(temp) / "dataset"
             (stage / "annotations").mkdir(parents=True)
             for name in ["stats.json", *(f"annotations/{s}.json" for s in SPLITS)]:
-                content = _checked_object(
+                content = checked_object(
                     client, bucket, f"{prefix}/{name}", entries[name]["sha256"]
                 )
                 (stage / name).write_bytes(content)

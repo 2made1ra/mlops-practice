@@ -1,0 +1,5 @@
+{
+  "run_prefix": "models/cifar10-v1/cnn-lr-0.003-batch_size-64-2cba0f6cb23f-5",
+  "model_name": "cifar_cnn",
+  "model_version": "1"
+}
