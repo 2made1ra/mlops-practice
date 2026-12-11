@@ -5,10 +5,17 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 ENV PATH="/app/.venv/bin:${PATH}" PYTHONUNBUFFERED=1
 
-FROM base AS serving
+FROM base AS web-deps
 RUN uv sync --locked --only-group serving --no-cache
+
+FROM web-deps AS serving
 COPY mlops_practice/ mlops_practice/
 CMD ["uvicorn", "mlops_practice.serving:app", "--host", "0.0.0.0", "--port", "8080", "--no-access-log"]
+
+FROM web-deps AS demo
+COPY mlops_practice/demo.py mlops_practice/__init__.py mlops_practice/
+COPY mlops_practice/demo_static/ mlops_practice/demo_static/
+CMD ["uvicorn", "mlops_practice.demo:app", "--host", "0.0.0.0", "--port", "7860", "--no-access-log"]
 
 FROM base AS training
 RUN uv sync --locked --no-default-groups --no-install-project --no-cache

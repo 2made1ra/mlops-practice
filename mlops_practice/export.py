@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import fcntl
 import json
 import os
 from pathlib import Path
 from string import Template
 from tempfile import TemporaryDirectory
+from typing import TYPE_CHECKING
 
 import numpy as np
 import onnxruntime as ort
@@ -20,6 +22,9 @@ from mlops_practice.publish import Manifest
 from mlops_practice.s3 import checked_object, make_client, read_object
 from mlops_practice.serving_config import ServingConfig, read_serving_config
 from mlops_practice.train import make_model, read_config
+
+if TYPE_CHECKING:
+    from mypy_boto3_s3 import S3Client
 
 TEMPLATE = Path(__file__).resolve().parents[1] / "configs/triton/config.pbtxt.template"
 
@@ -47,6 +52,37 @@ def export_onnx(model: nn.Module, path: Path) -> None:
             inputs = torch.randn(batch_size, 3, 32, 32, generator=generator)
             actual = session.run(["logits"], {"input": inputs.numpy()})[0]
             np.testing.assert_allclose(actual, model(inputs).numpy(), rtol=1e-4, atol=2e-5)
+
+
+def write_demo_examples(
+    client: S3Client, bucket: str, dataset: str, annotations: Annotations, path: Path
+) -> None:
+    classes = annotations["classes"]
+    labels: set[int] = set()
+    examples: list[dict[str, str]] = []
+    for record in annotations["images"]:
+        label = record["label"]
+        if label in labels:
+            continue
+        if not 0 <= label < len(classes) or record["label_name"] != classes[label]:
+            raise ValueError(f"Invalid test label for {record['file_name']}")
+        filename = record["file_name"]
+        png = checked_object(client, bucket, f"{dataset}/{filename}", record["sha256"])
+        examples.append(
+            {
+                "filename": Path(filename).name,
+                "class_name": classes[label],
+                "image": "data:image/png;base64," + base64.b64encode(png).decode("ascii"),
+            }
+        )
+        labels.add(label)
+        if len(examples) == 4:
+            break
+    else:
+        raise ValueError("Demo examples require test images from four distinct classes")
+    path.write_text(
+        json.dumps({"classes": classes, "examples": examples}) + "\n", encoding="utf-8"
+    )
 
 
 def export(config: ServingConfig, repository: Path, metadata: Path) -> None:
@@ -78,6 +114,7 @@ def export(config: ServingConfig, repository: Path, metadata: Path) -> None:
         classes = annotations["classes"]
         (meta_stage / "stats.json").write_bytes(stats)
         (meta_stage / "classes.json").write_text(json.dumps(classes) + "\n", encoding="utf-8")
+        write_demo_examples(client, bucket, dataset, annotations, meta_stage / "demo.json")
         model = make_model(training["model"], len(classes))
         checkpoint = work / "model.pt"
         client.download_file(bucket, f"{prefix}/model.pt", str(checkpoint))
@@ -94,7 +131,7 @@ def export(config: ServingConfig, repository: Path, metadata: Path) -> None:
             destination.mkdir(parents=True, exist_ok=True)
             (work / "model.onnx").replace(destination / "model.onnx")
             (work / "config.pbtxt").replace(destination.parent / "config.pbtxt")
-            for filename in ("stats.json", "classes.json"):
+            for filename in ("stats.json", "classes.json", "demo.json"):
                 (meta_stage / filename).replace(metadata / filename)
     print(f"Exported s3://{bucket}/{prefix}/model.pt to {destination}/model.onnx")
     print(f"Preprocessing metadata from s3://{bucket}/{dataset}/ saved in {metadata}")

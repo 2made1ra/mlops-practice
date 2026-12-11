@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f6f5ef">
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="/style.css">
+    <script src="/app.js" defer></script>
+    <title>Классификатор CIFAR-10</title>
+  </head>
+  <body>
+    <main>
+      <header class="intro">
+        <h1>Классификатор <em>CIFAR-10</em></h1>
+        <p>Свёрточная сеть видит изображение в RGB размером 32 × 32 пикселя.
+          Для любого снимка она выбирает один из десяти классов CIFAR-10.</p>
+        <details>
+          <summary>Классы обучения</summary>
+          <p id="classes">Загружаем список…</p>
+        </details>
+      </header>
+
+      <div class="workspace">
+        <section class="input-panel" aria-labelledby="input-title">
+          <h2 id="input-title">Изображение</h2>
+          <div id="stage" class="stage">
+            <div id="placeholder" class="placeholder">
+              <span aria-hidden="true" class="upload-icon">↑</span>
+              <span id="drop-hint">Перетащите изображение сюда</span>
+            </div>
+            <img id="preview" alt="Загруженное изображение" hidden>
+          </div>
+          <div class="file-row">
+            <span id="filename">PNG или JPEG</span>
+            <input type="file" accept="image/png,image/jpeg" id="file" hidden>
+            <button type="button" id="choose" disabled>Выбрать файл</button>
+          </div>
+        </section>
+
+        <section class="output-panel" aria-labelledby="output-title">
+          <h2 id="output-title">Топ-5 классов</h2>
+          <p role="status" id="status">Загрузите изображение или выберите пример ниже.</p>
+          <ol id="scores" aria-label="Вероятности классов по убыванию" hidden></ol>
+          <p id="model" hidden></p>
+        </section>
+      </div>
+
+      <section class="sample-panel" aria-labelledby="examples-title">
+        <h2 id="examples-title">Примеры из тестовой выборки</h2>
+        <div id="examples"></div>
+      </section>
+    </main>
+  </body>
+</html>
