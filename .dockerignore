@@ -3,5 +3,7 @@
 !uv.lock
 !mlops_practice/
 !mlops_practice/**/*.py
+!mlops_practice/demo_static/
+!mlops_practice/demo_static/*
 !configs/
 !configs/**/*.json

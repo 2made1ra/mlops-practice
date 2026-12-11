@@ -91,12 +91,13 @@ data:
 
 
 SERVING_CONFIG ?= ./configs/serving.json
+EXPORT_STORAGE ?= s3-up
 VERIFY_ARGS ?=
 LOAD_ARGS ?=
 
 ## Export the selected S3 checkpoint and validate its ONNX graph on CPU
 .PHONY: export
-export:
+export: $(EXPORT_STORAGE)
 	$(UV) run --locked python -m mlops_practice.export --config "$(SERVING_CONFIG)"
 
 ## Start Triton and the image API, reloading the current export
@@ -119,6 +120,17 @@ load-test:
 .PHONY: serve-down
 serve-down:
 	docker compose --profile serving stop
+
+## Start the demo, prediction API and Triton with the exported model and examples
+.PHONY: demo-up
+demo-up:
+	@test -s data/processed/serving/demo.json || { echo "Run make export first"; exit 1; }
+	SERVING_CONFIG="$(SERVING_CONFIG)" docker compose up -d --build --force-recreate --wait triton api demo
+
+## Stop the demo, prediction API and Triton
+.PHONY: demo-down
+demo-down:
+	docker compose stop demo api triton
 
 ## Delete all compiled Python files and tool caches
 .PHONY: clean
